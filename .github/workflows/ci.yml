@@ -60,6 +60,9 @@ jobs:
     # Only build the image once the tests pass.
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload the authorization scan's findings to the Security tab
     steps:
       - uses: actions/checkout@v4
       - name: Start Postgres and the API
@@ -74,6 +77,35 @@ jobs:
           curl -sf -X POST http://localhost:8000/auth/register \
             -H "Content-Type: application/json" \
             -d '{"email": "ci@example.com", "password": "password123"}'
+      # Authorization scan: two users, each trying to reach the other's applications
+      # through the running API. Fails the build if one user can see or change another's data.
+      - name: Register two scan users
+        run: |
+          for role in OWNER OTHER; do
+            email="bola-$(echo "$role" | tr A-Z a-z)-${{ github.run_id }}@example.com"
+            password="$(openssl rand -hex 16)"
+            echo "::add-mask::$password"
+            curl -sf -X POST http://localhost:8000/auth/register \
+              -H "Content-Type: application/json" \
+              -d "{\"email\": \"$email\", \"password\": \"$password\"}" > /dev/null
+            echo "BOLA_${role}_EMAIL=$email" >> "$GITHUB_ENV"
+            echo "BOLA_${role}_PASSWORD=$password" >> "$GITHUB_ENV"
+          done
+
+      - name: Authorization scan (bola-scanner)
+        id: bola
+        uses: Breyes05/bola-scanner@v1
+        with:
+          config: .github/bola.yml
+          allow-writes: "true"   # safe: this is a throwaway stack
+
+      - name: Upload scan findings to code scanning
+        if: always() && steps.bola.outputs.sarif != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ steps.bola.outputs.sarif }}
+          category: bola-scanner
+
       - name: Show logs if anything failed
         if: failure()
         run: docker compose logs
