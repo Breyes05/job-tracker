@@ -60,9 +60,6 @@ jobs:
     # Only build the image once the tests pass.
     needs: test
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write   # upload the authorization scan's findings to the Security tab
     steps:
       - uses: actions/checkout@v4
       - name: Start Postgres and the API
@@ -77,8 +74,29 @@ jobs:
           curl -sf -X POST http://localhost:8000/auth/register \
             -H "Content-Type: application/json" \
             -d '{"email": "ci@example.com", "password": "password123"}'
-      # Authorization scan: two users, each trying to reach the other's applications
-      # through the running API. Fails the build if one user can see or change another's data.
+      - name: Show logs if anything failed
+        if: failure()
+        run: docker compose logs
+
+  security-scan:
+    # Authorization (BOLA) scan against the real running stack. It runs alongside the unit tests
+    # rather than after them, so it's an independent check: two users each try to read, list,
+    # change, and delete the other's applications, and the build fails if either succeeds.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload findings to the Security tab
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Postgres and the API
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8000/health && exit 0
+            sleep 1
+          done
+          exit 1
+
       - name: Register two scan users
         run: |
           for role in OWNER OTHER; do

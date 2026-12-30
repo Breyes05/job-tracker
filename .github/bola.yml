@@ -1,4 +1,4 @@
-# Config for bola-scanner (https://github.com/Breyes05/bola-scanner), run by the "docker" CI job.
+# Config for bola-scanner (https://github.com/Breyes05/bola-scanner), run by the "security-scan" CI job.
 # It checks that one user can't read, list, change, or delete another user's applications,
 # against the real Docker Compose stack. CI registers both users with random passwords.
 
