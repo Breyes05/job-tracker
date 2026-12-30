@@ -157,7 +157,11 @@ def get_application(
     db: Session = Depends(get_db), 
     current_user: User = Depends(get_current_user)
 ):
-    return get_application_or_404(application_id, db, current_user)
+    # DEMO: deliberately broken. Loads the row by ID without checking who owns it.
+    application = db.get(Application, application_id)
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+    return application
 
 
 @router.get("/{application_id}/history", response_model=list[StatusEventRead])
