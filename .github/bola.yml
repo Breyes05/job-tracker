@@ -1,0 +1,21 @@
+# Config for bola-scanner (https://github.com/Breyes05/bola-scanner), run by the "docker" CI job.
+# It checks that one user can't read, list, change, or delete another user's applications,
+# against the real Docker Compose stack. CI registers both users with random passwords.
+
+target: http://localhost:8000
+spec: http://localhost:8000/openapi.json
+
+auth:
+  login:
+    request: POST /auth/login
+    format: form                     # OAuth2PasswordRequestForm
+    token: $.access_token
+
+users:
+  owner: {username: "${BOLA_OWNER_EMAIL}", password: "${BOLA_OWNER_PASSWORD}"}
+  other: {username: "${BOLA_OTHER_EMAIL}", password: "${BOLA_OTHER_PASSWORD}"}
+
+resources:
+  applications:
+    endpoints:
+      - GET /applications/export     # the CSV export is a list endpoint too
